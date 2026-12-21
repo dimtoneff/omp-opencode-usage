@@ -2,17 +2,9 @@
 
 OpenCode Go usage panel for the active model. While an OpenCode Go model is active, the panel sits above the editor and shows the 5-hour, weekly and monthly limits, each with a bar, the percent used and a reset countdown.
 
-![OpenCode Go usage panel](assets/panel.png)
+`omp` is oh-my-pi, and this is a plugin for it.
 
-```
-╭─ OpenCode Go  ·  Limits ─────────────────────────────────────────────╮
-│ OpenCode · Go · usage  Renews Jan 20, 2027  ·  Hits the limit Dec 28 │
-│                                                                      │
-│ 5 hours █░░░░░░░░░░░░░░░░░░░░░░░░░░░   2%   resets in 5h             │
-│ weekly  ███░░░░░░░░░░░░░░░░░░░░░░░░░  11%   resets in 6d14h          │
-│ monthly ██████████████████████░░░░░░  78%   resets in 30d13h         │
-╰──────────────────────────────────────────────────────────────────────╯
-```
+![OpenCode Go usage panel](assets/panel.png)
 
 Bars are green below 70%, yellow from 70%, and red from 90% or when a window is rate limited:
 
@@ -40,4 +32,16 @@ Panel size is `normal` by default. `compact` keeps standard text and bars but dr
 
 ```bash
 omp plugin link <path-to-omp-opencode-usage>
+```
+
+## Panel preview
+
+```
+╭─ OpenCode Go  ·  Limits ─────────────────────────────────────────────╮
+│ OpenCode · Go · usage  Renews Jan 20, 2027  ·  Hits the limit Dec 28 │
+│                                                                      │
+│ 5 hours █░░░░░░░░░░░░░░░░░░░░░░░░░░░   2%   resets in 5h             │
+│ weekly  ███░░░░░░░░░░░░░░░░░░░░░░░░░  11%   resets in 6d14h          │
+│ monthly ██████████████████████░░░░░░  78%   resets in 30d13h         │
+╰──────────────────────────────────────────────────────────────────────╯
 ```
