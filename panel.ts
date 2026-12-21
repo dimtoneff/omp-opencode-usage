@@ -1,7 +1,11 @@
+import { truncate, visibleWidth } from "@oh-my-pi/pi-tui/text/width";
 import { sanitizeServerText, type OpenCodeGoUsage } from "./usage";
 
-const BAR_WIDTH = 28;
-const MAX_LINES = 8;
+export type PanelSize = "compact" | "normal" | "large";
+
+const NORMAL_BAR_WIDTH = 28;
+const LARGE_BAR_WIDTH = 30;
+const MAX_LINES = 10;
 const MAX_TEXT = 160;
 
 const RESET = "\x1b[0m";
@@ -10,9 +14,13 @@ const DIM = "\x1b[2m";
 const GREEN = "\x1b[32m";
 const YELLOW = "\x1b[33m";
 const RED = "\x1b[31m";
+const ORANGE = "\x1b[38;5;208m";
+const CYAN = "\x1b[36m";
 
 const FILLED = "█";
 const EMPTY = "░";
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
@@ -35,11 +43,49 @@ export function untilReset(resetsAt: number | undefined, now: number): string {
 	return `resets in ${formatDuration(remaining)}`;
 }
 
-function renderRow(label: string, window: OpenCodeGoUsage["rolling"], now: number): string {
+export function formatUsageDate(resetsAt: number | undefined, now: number): string {
+	const date = new Date(resetsAt ?? Number.NaN);
+	if (Number.isNaN(date.getTime())) return "";
+	const label = `${MONTHS[date.getUTCMonth()]} ${date.getUTCDate()}`;
+	return date.getUTCFullYear() === new Date(now).getUTCFullYear()
+		? label
+		: `${label}, ${date.getUTCFullYear()}`;
+}
+
+export function usageGapColor(renewalAt: number, limitAt: number): string {
+	const gapDays = Math.floor(renewalAt / DAY_MS) - Math.floor(limitAt / DAY_MS);
+	if (gapDays < 3) return GREEN;
+	if (gapDays < 7) return CYAN;
+	if (gapDays < 14) return YELLOW;
+	if (gapDays < 21) return ORANGE;
+	return RED;
+}
+
+function renderUsageLine(usage: OpenCodeGoUsage, now: number, size: PanelSize): string | undefined {
+	const renewalAt = usage.monthly.resetsAt;
+	const limitAt = usage.weekly.resetsAt;
+	if (typeof renewalAt !== "number" || !Number.isFinite(renewalAt)) return undefined;
+	if (typeof limitAt !== "number" || !Number.isFinite(limitAt)) return undefined;
+	const renewalLabel = formatUsageDate(renewalAt, now);
+	const limitLabel = formatUsageDate(limitAt, now);
+	if (!renewalLabel || !limitLabel) return undefined;
+	const color = usageGapColor(renewalAt, limitAt);
+	const label = size === "compact" ? "OC · Go ·" : "OpenCode · Go · usage";
+	const gap = size === "compact" ? " " : "  ";
+	return `${BOLD}${label}${RESET}${gap}${color}Renews ${renewalLabel}  ·  Hits the limit ${limitLabel}${RESET}`;
+}
+
+function renderRow(
+	label: string,
+	window: OpenCodeGoUsage["rolling"],
+	now: number,
+	size: PanelSize,
+): string {
 	const pct = Number.isFinite(window.percent) ? Math.min(100, Math.max(0, window.percent)) : 0;
-	const fill = Math.round((pct / 100) * BAR_WIDTH);
+	const width = size === "large" ? LARGE_BAR_WIDTH : NORMAL_BAR_WIDTH;
+	const fill = Math.round((pct / 100) * width);
 	const color = window.limited || pct >= 90 ? RED : pct >= 70 ? YELLOW : GREEN;
-	const bar = `${color}${FILLED.repeat(fill)}${DIM}${EMPTY.repeat(BAR_WIDTH - fill)}${RESET}`;
+	const bar = `${color}${FILLED.repeat(fill)}${DIM}${EMPTY.repeat(width - fill)}${RESET}`;
 	const percentText = `${Math.round(pct)}%`.padStart(4);
 	const resetText = untilReset(window.resetsAt, now);
 	const suffix = window.limited
@@ -51,9 +97,30 @@ function renderRow(label: string, window: OpenCodeGoUsage["rolling"], now: numbe
 	return `${label.padEnd(7)} ${bar} ${percentText}${suffixPart}`;
 }
 
+function boxPanel(lines: string[], width?: number): string[] {
+	const widest = lines.reduce((max, line) => Math.max(max, visibleWidth(line)), 0);
+	const boxWidth =
+		typeof width === "number" && Number.isFinite(width)
+			? Math.min(widest + 4, Math.max(6, Math.floor(width)))
+			: widest + 4;
+	const inner = Math.max(0, boxWidth - 4);
+	const label = truncate(lines[0] ?? "", Math.max(0, boxWidth - 6), "…");
+	const dashes = Math.max(0, boxWidth - 5 - visibleWidth(label));
+	const top = `${DIM}╭─ ${RESET}${label}${DIM} ${"─".repeat(dashes)}╮${RESET}`;
+	const body = lines.slice(1).map((line) => {
+		const text = truncate(line, inner, "…");
+		const pad = Math.max(0, inner - visibleWidth(text));
+		return `${DIM}│${RESET} ${text}${" ".repeat(pad)} ${DIM}│${RESET}`;
+	});
+	const bottom = `${DIM}╰${"─".repeat(Math.max(0, boxWidth - 2))}╯${RESET}`;
+	return [top, ...body, bottom];
+}
+
 export function buildPanelLines(
 	state: { usage?: OpenCodeGoUsage; loading: boolean; error?: string },
 	now: number,
+	size: PanelSize = "normal",
+	width?: number,
 ): string[] {
 	const header = `${BOLD}OpenCode Go${RESET}  ·  ${BOLD}Limits${RESET}`;
 	const subtitle = `${DIM}When your Go usage resets${RESET}`;
@@ -61,23 +128,30 @@ export function buildPanelLines(
 	const usage = state.usage;
 
 	if (!usage) {
-		const lines = [header, subtitle];
+		const lines = size === "compact" ? [] : size === "large" ? [header, subtitle] : [header];
 		if (state.loading) lines.push(`${DIM}loading usage…${RESET}`);
 		else {
 			lines.push(`${DIM}usage unavailable${RESET}`);
 			if (errorText) lines.push(`${DIM}${errorText}${RESET}`);
 		}
-		return lines.slice(0, MAX_LINES);
+		return boxPanel(lines.slice(0, MAX_LINES - 1), width);
 	}
 
-	const lines = [
-		header,
-		subtitle,
-		"",
-		renderRow("5 hours", usage.rolling, now),
-		renderRow("weekly", usage.weekly, now),
-		renderRow("monthly", usage.monthly, now),
+	const usageLine = renderUsageLine(usage, now, size);
+	const rows = [
+		renderRow("5 hours", usage.rolling, now, size),
+		renderRow("weekly", usage.weekly, now, size),
+		renderRow("monthly", usage.monthly, now, size),
 	];
-	if (errorText) lines.push("", `${DIM}${errorText}${RESET}`);
-	return lines.slice(0, MAX_LINES);
+	const lines =
+		size === "compact"
+			? [...(usageLine ? [usageLine] : []), ...rows]
+			: size === "large"
+				? [header, subtitle, ...(usageLine ? [usageLine] : []), "", ...rows]
+				: [header, ...(usageLine ? [usageLine] : []), "", ...rows];
+	if (errorText) {
+		if (size === "compact") lines.push(`${DIM}${errorText}${RESET}`);
+		else lines.push("", `${DIM}${errorText}${RESET}`);
+	}
+	return boxPanel(lines.slice(0, MAX_LINES - 1), width);
 }
