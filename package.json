@@ -1,0 +1,9 @@
+{
+  "name": "omp-opencode-usage",
+  "version": "1.0.0",
+  "private": true,
+  "description": "omp OpenCode Go usage panel for active OpenCode Go models",
+  "omp": {
+    "extensions": ["./index.ts"]
+  }
+}
