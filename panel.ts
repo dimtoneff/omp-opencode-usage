@@ -2,6 +2,7 @@ import { truncate, visibleWidth } from "@oh-my-pi/pi-tui/text/width";
 import { sanitizeServerText, type OpenCodeGoUsage } from "./usage";
 
 export type PanelSize = "compact" | "normal" | "large";
+export type PanelAlign = "left" | "right";
 
 const NORMAL_BAR_WIDTH = 28;
 const LARGE_BAR_WIDTH = 30;
@@ -24,6 +25,21 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
+
+export function alignPanelLines(lines: string[], columns: number, align: PanelAlign): string[] {
+	if (align === "left") return lines;
+	const meterWidth = lines.reduce(
+		(widest, line) => (line.includes("█") || line.includes("░") ? Math.max(widest, visibleWidth(line)) : widest),
+		0,
+	);
+	const meterPad = Math.max(0, columns - meterWidth);
+	return lines.map((line) => {
+		if (line === "") return line;
+		if (line.includes("█") || line.includes("░")) return " ".repeat(meterPad) + line;
+		const pad = columns - visibleWidth(line);
+		return pad > 0 ? " ".repeat(pad) + line : line;
+	});
+}
 
 export function formatDuration(ms: number): string {
 	if (!Number.isFinite(ms) || ms <= 0) return "0s";
@@ -61,18 +77,41 @@ export function usageGapColor(renewalAt: number, limitAt: number): string {
 	return RED;
 }
 
+function previousMonth(at: number): number {
+	const date = new Date(at);
+	const day = date.getUTCDate();
+	date.setUTCDate(1);
+	date.setUTCMonth(date.getUTCMonth() - 1);
+	const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+	date.setUTCDate(Math.min(day, lastDay));
+	return date.getTime();
+}
+
+function projectedLimitAt(percent: number, resetsAt: number, now: number): number | undefined {
+	if (!Number.isFinite(percent) || percent <= 0 || percent >= 100) return undefined;
+	const elapsed = now - previousMonth(resetsAt);
+	if (!Number.isFinite(elapsed) || elapsed <= 0) return undefined;
+	return now + ((100 - percent) * elapsed) / percent;
+}
+
 function renderUsageLine(usage: OpenCodeGoUsage, now: number, size: PanelSize): string | undefined {
 	const renewalAt = usage.monthly.resetsAt;
-	const limitAt = usage.weekly.resetsAt;
 	if (typeof renewalAt !== "number" || !Number.isFinite(renewalAt)) return undefined;
-	if (typeof limitAt !== "number" || !Number.isFinite(limitAt)) return undefined;
 	const renewalLabel = formatUsageDate(renewalAt, now);
-	const limitLabel = formatUsageDate(limitAt, now);
-	if (!renewalLabel || !limitLabel) return undefined;
-	const color = usageGapColor(renewalAt, limitAt);
+	if (!renewalLabel) return undefined;
+	const reached = usage.monthly.limited || usage.monthly.percent >= 100;
+	const projected = reached ? undefined : projectedLimitAt(usage.monthly.percent, renewalAt, now);
+	const limitAt = projected !== undefined && projected < renewalAt ? projected : undefined;
+	const limitLabel = limitAt === undefined ? "" : formatUsageDate(limitAt, now);
+	const color = reached ? RED : limitAt === undefined ? GREEN : usageGapColor(renewalAt, limitAt);
 	const label = size === "compact" ? "OC · Go ·" : "OpenCode · Go · usage";
 	const gap = size === "compact" ? " " : "  ";
-	return `${BOLD}${label}${RESET}${gap}${color}Renews ${renewalLabel}  ·  Hits the limit ${limitLabel}${RESET}`;
+	const detail = reached
+		? `Renews ${renewalLabel}  ·  Limit reached`
+		: limitLabel
+			? `Renews ${renewalLabel}  ·  Hits the limit ${limitLabel}`
+			: `Renews ${renewalLabel}`;
+	return `${BOLD}${label}${RESET}${gap}${color}${detail}${RESET}`;
 }
 
 function renderRow(

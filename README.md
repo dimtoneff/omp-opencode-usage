@@ -37,11 +37,11 @@ omp plugin link <path-to-omp-opencode-usage>
 ## Panel preview
 
 ```
-╭─ OpenCode Go  ·  Limits ─────────────────────────────────────────────╮
-│ OpenCode · Go · usage  Renews Jan 20, 2027  ·  Hits the limit Dec 28 │
-│                                                                      │
-│ 5 hours █░░░░░░░░░░░░░░░░░░░░░░░░░░░   2%   resets in 5h             │
-│ weekly  ███░░░░░░░░░░░░░░░░░░░░░░░░░  11%   resets in 6d14h          │
-│ monthly ██████████████████████░░░░░░  78%   resets in 30d13h         │
-╰──────────────────────────────────────────────────────────────────────╯
+╭─ OpenCode Go  ·  Limits ────────────────────────────────────────────╮
+│ OpenCode · Go · usage  Renews Jan 2, 2027  ·  Hits the limit Dec 26 │
+│                                                                     │
+│ 5 hours █░░░░░░░░░░░░░░░░░░░░░░░░░░░   5%   resets in 4h11m         │
+│ weekly  ████░░░░░░░░░░░░░░░░░░░░░░░░  16%   resets in 5d20h         │
+│ monthly ███████████████████████░░░░░  81%   resets in 10d20h        │
+╰─────────────────────────────────────────────────────────────────────╯
 ```
